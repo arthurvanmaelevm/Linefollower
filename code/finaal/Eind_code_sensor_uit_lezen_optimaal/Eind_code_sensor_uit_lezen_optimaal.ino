@@ -6,7 +6,7 @@
 #include <string.h>
 
 #define Baudrate 115200
-#define SENSOR_COUNT 8
+#define SENSOR_COUNT 6
 #define EEPROM_MAGIC 0x4C463032UL
 #define EEPROM_SIZE sizeof(param_t)
 
@@ -30,7 +30,13 @@ const int MotorRightPwm = 19;
 const int standbyPin    = 16;
 
 // Pin's
-const int sensor[SENSOR_COUNT] = {36, 39, 34, 35, 32, 33, 25, 26};
+const int buttonPin = 4;
+const int sensor[SENSOR_COUNT] = {39, 36, 34, 35, 32, 33};
+const int sensorLedOnPin = 13;
+bool buttonLastReading = HIGH;
+bool buttonState = HIGH;
+unsigned long buttonDebounceTime = 0;
+const unsigned long buttonDebounceDelay = 50;
 
 // Param die in EEPROM staan
 struct param_t {
@@ -261,7 +267,7 @@ void onUnknownCommand(char *command) {
 
 // --------- setup ---------
 void setup() {
-  SerialBT.begin("BrancoDD Auto");
+  SerialBT.begin("LineViking");
 
   sCmd.addCommand("set",       onSet);
   sCmd.addCommand("start",     onStart);
@@ -274,6 +280,8 @@ void setup() {
   loadParams();
 
   pinMode(LED_BUILTIN, OUTPUT);
+  pinMode(sensorLedOnPin, OUTPUT);
+  digitalWrite(sensorLedOnPin, HIGH);
   analogReadResolution(12);
   pinMode(MotorLeftIn1, OUTPUT);
   pinMode(MotorLeftIn2, OUTPUT);
@@ -282,10 +290,9 @@ void setup() {
   pinMode(MotorLeftPwm, OUTPUT);
   pinMode(MotorRightPwm, OUTPUT);
   pinMode(standbyPin, OUTPUT);
-  ledcAttachChannel(MotorLeftPwm, 5000, 8, 0);
-  ledcAttachChannel(MotorRightPwm, 5000, 8, 1);
-  ledcWrite(MotorLeftPwm, 0);
-  ledcWrite(MotorRightPwm, 0);
+  pinMode(buttonPin, INPUT_PULLUP);
+  analogWrite(MotorLeftPwm, 0);
+  analogWrite(MotorRightPwm, 0);
   digitalWrite(standbyPin, HIGH);
 
   SerialBT.println("ready");
@@ -295,6 +302,20 @@ void setup() {
 // --------- loop ---------
 void loop() {
   sCmd.readSerial();
+
+  bool buttonReading = digitalRead(buttonPin);
+  if (buttonReading != buttonLastReading) {
+    buttonDebounceTime = millis();
+    buttonLastReading = buttonReading;
+  }
+  if (millis() - buttonDebounceTime >= buttonDebounceDelay &&
+      buttonReading != buttonState) {
+    buttonState = buttonReading;
+    if (buttonState == LOW) {
+      if (run) onStop();
+      else onStart();
+    }
+  }
 
   unsigned long current = micros();
   if (current - previous < params.cycleTime) return;
@@ -336,7 +357,7 @@ void loop() {
     int sRechts = (index < SENSOR_COUNT - 1) ? normalised[index + 1] : 0;
     float b = (sRechts - sLinks) * 0.5f;
     float a = sRechts - b - sNul;
-    position = (fabs(a) < 0.001f) ? (index - 3.5f) : (-b / (2 * a) + index - 3.5f);
+    position = (fabs(a) < 0.001f) ? (index - 2.5f) : (-b / (2 * a) + index - 2.5f);
     position *= 15;
   }
 
@@ -369,7 +390,7 @@ void loop() {
     digitalWrite(MotorLeftIn1, LOW);
     digitalWrite(MotorLeftIn2, LOW);
   }
-  ledcWrite(MotorLeftPwm, abs(powerLeft));
+  analogWrite(MotorLeftPwm, abs(powerLeft));
 
   if (powerRight > 0) {
     digitalWrite(MotorRightIn1, HIGH);
@@ -381,7 +402,7 @@ void loop() {
     digitalWrite(MotorRightIn1, LOW);
     digitalWrite(MotorRightIn2, LOW);
   }
-  ledcWrite(MotorRightPwm, abs(powerRight));
+  analogWrite(MotorRightPwm, abs(powerRight));
 
   unsigned long diff = micros() - current;
   if (diff > calculationTime) calculationTime = diff;
