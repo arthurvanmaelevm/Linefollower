@@ -1,47 +1,63 @@
-# Start/stop met hardware-interrupt - proof of concept
+# Start/stop met hardware-interrupt — proof of concept
 
 ## Doel
 
-Deze proof of concept demonstreert hoe een externe drukknop de run-status van een ESP32-toepassing kan omschakelen via een hardware-interrupt. De interruptservice routine doet alleen het zetten van een vlag; de start-/stopactie zelf wordt later in de hoofdloop afgehandeld.
+Deze POC toont hoe een externe drukknop via een ESP32-hardware-interrupt een eenvoudige toepassing start en stopt. Een LED geeft de run-status weer. De drukknop werkt onafhankelijk van de USB-seriële verbinding en Bluetooth.
 
-## Implementatie
+## Bestanden
 
-Er staat momenteel geen aparte sketch in deze POC-map. De werkende implementatie staat in [`cyclus.ino`](../../basis/cyclus.ino), als onderdeel van het [basisprogramma](../../basis/readme.md). Die sketch gebruikt ook Bluetooth, EEPROM en een LED-cyclus; dit zijn extra onderdelen van de basisfirmware en geen vereiste van het interruptprincipe zelf.
+| Bestand | Functie |
+|---|---|
+| [`start_stop_interrupt.ino`](start_stop_interrupt.ino) | Zelfstandige ESP32-sketch met interrupt, debounce, LED-cyclus en optionele bediening via Serial/Bluetooth. |
+| [`schema_start_stop_interrupt.svg`](schema_start_stop_interrupt.svg) | Aansluitschema voor drukknop en externe LED. |
 
-De relevante instellingen en werking zijn:
+## Aansluitschema
 
-- Drukknop op **GPIO 4**, ingesteld als `INPUT_PULLUP`.
-- Sluit een normaal open drukknop tussen GPIO 4 en GND aan.
-- De neergaande flank (`FALLING`) activeert de interrupt.
-- De ISR zet alleen `buttonInterruptFlag`; er wordt geen seriële uitvoer, EEPROM-toegang of applicatielogica vanuit de ISR uitgevoerd.
-- De hoofdloop leest en wist de vlag, controleert of de knop nog ingedrukt is en past daarna de run-status aan.
-- Een debouncecontrole van **200 ms** negeert snelle herhaalde triggers door contactdender.
-- De run-status begint na reset op gestopt. Wanneer de cyclus draait, knippert de LED op GPIO 13 volgens de ingestelde cyclustijd; in stoptoestand wordt die uitgang laag gezet bij de volgende cycluscontrole.
+![Aansluitschema voor de ESP32, drukknop en LED](schema_start_stop_interrupt.svg)
 
-## Aansluitschema in tekst
+| Onderdeel | Aansluiting |
+|---|---|
+| Normaal open drukknop | Tussen GPIO 4 en GND |
+| Externe LED | GPIO 13 → 220 Ω weerstand → LED-anode; LED-kathode → GND |
 
-```text
-ESP32 DevKit V1             Drukknop
-GPIO 4  -------------------- contact 1
-GND     -------------------- contact 2
-```
+De knop gebruikt `INPUT_PULLUP`, dus er is geen externe pull-upweerstand nodig. Gebruik alleen 3,3V-logica; zet geen 5 V op een ESP32-GPIO. De POC gebruikt een externe LED op GPIO 13, niet de LEDON-aansluiting van de QTR-sensorarray.
 
-Er is geen externe pull-upweerstand nodig: `INPUT_PULLUP` activeert de interne pull-up van de ESP32. Laat de knop los bij het opstarten. Gebruik geen 5 V op GPIO 4; ESP32-GPIO's zijn niet 5V-tolerant.
+## Werking
 
-## Opbouwen en testen
+- De knop is actief laag. Een neergaande flank (`FALLING`) op GPIO 4 activeert de interrupt.
+- De interruptservice routine zet alleen `buttonInterruptFlag`. De run-status, berichten en LED worden buiten de ISR in `loop()` verwerkt.
+- Een softwaredebounce van 200 ms negeert snelle herhaalde triggers door contactdender.
+- Na reset staat de toepassing stil. Een knopdruk wisselt tussen `running` en gestopt.
+- Tijdens het draaien wisselt GPIO 13 elke ingestelde cyclus van toestand. In stoptoestand gaat de LED bij de volgende cycluscontrole uit.
+- De standaardcyclustijd is 500.000 µs (0,5 s). De sketch bevat geen motorsturing of EEPROM-opslag.
 
-1. Sluit de knop tussen GPIO 4 en GND aan.
-2. Open `code/basis/cyclus.ino` in Arduino IDE, selecteer een geschikt ESP32-bord en upload de sketch.
-3. Maak via Bluetooth Classic verbinding met **LineFollower-Basis** om meldingen te ontvangen.
-4. Druk de knop eenmaal in en laat hem los. De sketch meldt `started`; de LED op GPIO 13 begint met de ingestelde cyclus te wisselen.
-5. Druk opnieuw. De sketch meldt `stopped`; de LED wordt bij de volgende cycluscontrole laag gezet.
-6. Herhaal de test meerdere keren en controleer dat één druk één omschakeling veroorzaakt. Vergelijk desgewenst met `start` en `stop` via Bluetooth.
+## Uploaden en testen
 
-De Bluetooth-verbinding is alleen nodig om de meldingen te bekijken; de drukknop werkt onafhankelijk daarvan. De ingestelde cyclustijd is standaard 500.000 microseconden en kan via de Bluetooth-opdracht `set cycle <microseconden>` worden gewijzigd.
+1. Open [`start_stop_interrupt.ino`](start_stop_interrupt.ino) in Arduino IDE.
+2. Selecteer een ESP32 DevKit V1 / ESP32 Dev Module en de juiste COM-poort.
+3. Upload de sketch en open de Serial Monitor op **115200 baud**. Kies als regeleinde **Nieuwe regel**.
+4. Typ `help`; de sketch toont de beschikbare opdrachten.
+5. Typ `start` en controleer dat de LED knippert en de monitor `started` meldt. Typ `stop`; de LED gaat bij de volgende cycluscontrole uit en de monitor meldt `stopped`.
+6. Druk de fysieke knop eenmaal in en laat hem los. Controleer dat de run-status omschakelt. Druk opnieuw om terug te schakelen.
+7. Herhaal de knoptest en controleer dat contactdender niet meerdere start/stop-acties veroorzaakt.
 
-## Beperkingen
+De POC kan desgewenst ook Bluetooth Classic gebruiken. `USE_BLUETOOTH` staat standaard op `1`; verbind met **LineFollower-Basis** en gebruik dezelfde opdrachten als via Serial. Zet `USE_BLUETOOTH` op `0` als je een bord/core zonder Bluetooth Classic gebruikt.
 
-- Deze POC-map bevat geen zelfstandige sketch of apart elektrisch schema; de test gebruikt de volledige basisfirmware uit [`code/basis/`](../../basis/).
-- De knop is actief laag en gebruikt een neergaande flank. Een andere knopbedrading vereist een aangepaste interruptflank en mogelijk een andere ingangconfiguratie.
-- De softwaredebounce gebeurt in de hoofdloop, niet in de ISR. Een interrupt zet alleen een vlag; de hoofdloop verwerkt maximaal één pending knopactie per iteratie.
-- De stopactie zet de LED niet vanuit de ISR uit. De LED-uitgang wordt bijgewerkt wanneer de volgende cycluscontrole plaatsvindt.
+## Opdrachten
+
+| Opdracht | Werking |
+|---|---|
+| `help` | Toont de opdrachtlijst. |
+| `start` | Start de cyclus en de LED-indicatie. |
+| `stop` | Stopt de cyclus. |
+| `set cycle <microseconden>` | Stelt de cyclustijd in van 1 tot en met 1.000.000 µs. |
+
+Commando's zijn kleine letters; de sketch accepteert regels die eindigen op CR of LF.
+
+## Aandachtspunten
+
+- Laat de knop los bij het opstarten en houd de bedrading kort en stevig.
+- De ISR doet bewust geen seriële uitvoer, Bluetooth-communicatie of langlopende verwerking.
+- De debounce is softwarematig en wordt in de hoofdloop uitgevoerd.
+- De LED wordt alleen tijdens de periodieke cyclus bijgewerkt; na `stop` kan het uitschakelen tot één cyclustijd duren.
+- Deze sketch is een zelfstandige interruptdemo. De interruptimplementatie in het basisprogramma is in [`code/basis/cyclus.ino`](../../basis/cyclus.ino) te vinden; die sketch heeft daarnaast eigen Bluetooth- en EEPROM-functies.
