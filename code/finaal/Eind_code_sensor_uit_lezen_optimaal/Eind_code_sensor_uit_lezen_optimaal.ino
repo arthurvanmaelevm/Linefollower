@@ -7,7 +7,7 @@
 
 #define Baudrate 115200
 #define SENSOR_COUNT 6
-#define EEPROM_MAGIC 0x4C463032UL
+#define EEPROM_MAGIC 0x4C463033UL
 #define EEPROM_SIZE sizeof(param_t)
 
 BluetoothSerial SerialBT;

@@ -68,7 +68,7 @@ Commando's zijn in kleine letters geschreven in de helptekst. Stuur één opdrac
 4. Stel zo nodig een lage snelheid in, bijvoorbeeld `set power 60`.
 5. Zet de sensoren boven de lijn en stuur `start` of druk op de externe knop. Stop met `stop` of druk opnieuw op de knop.
 
-De kalibratie en parameters worden in EEPROM bewaard. Bij een lege EEPROM gebruikt de firmware `cycle=1000 µs`, `power=100`, `threshold=500`, `kp=1.0`, en `ki`, `kd` en `diff` op nul. Eerder bewaarde instellingen kunnen deze waarden vervangen.
+De kalibratie en parameters worden in EEPROM bewaard. Bij een lege EEPROM of een EEPROM-indeling van een oudere firmwareversie worden standaardwaarden ingesteld: `cycle=1000 µs`, `power=100`, `threshold=500`, `kp=1.0`, en `ki`, `kd` en `diff` op nul. Kalibreer wit en zwart opnieuw na een update die het EEPROM-formaat wijzigt. Bij dezelfde firmwareversie worden eerder bewaarde instellingen gebruikt.
 
 ## Beperkingen en gerelateerde documentatie
 
