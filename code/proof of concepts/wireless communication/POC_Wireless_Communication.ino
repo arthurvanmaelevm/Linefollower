@@ -4,10 +4,6 @@
 #include <BLEServer.h>
 #include <BLEUtils.h>
 
-#include <algorithm>
-#include <cctype>
-#include <string>
-
 namespace {
 constexpr uint8_t LED_PIN = 2;
 constexpr char DEVICE_NAME[] = "LineFollower-POC";
@@ -25,8 +21,8 @@ void setLed(bool on) {
   digitalWrite(LED_PIN, ledIsOn ? HIGH : LOW);
 }
 
-void sendReply(const std::string& message) {
-  Serial.println(message.c_str());
+void sendReply(const String& message) {
+  Serial.println(message);
   if (txCharacteristic != nullptr) {
     txCharacteristic->setValue(message);
     txCharacteristic->notify();
@@ -46,21 +42,9 @@ class ServerCallbacks final : public BLEServerCallbacks {
 
 class RxCallbacks final : public BLECharacteristicCallbacks {
   void onWrite(BLECharacteristic* characteristic) override {
-    std::string command = characteristic->getValue();
-
-    while (!command.empty() &&
-           std::isspace(static_cast<unsigned char>(command.back()))) {
-      command.pop_back();
-    }
-    command.erase(command.begin(),
-                  std::find_if(command.begin(), command.end(),
-                               [](unsigned char ch) {
-                                 return !std::isspace(ch);
-                               }));
-    std::transform(command.begin(), command.end(), command.begin(),
-                   [](unsigned char ch) {
-                     return static_cast<char>(std::toupper(ch));
-                   });
+    String command = characteristic->getValue();
+    command.trim();
+    command.toUpperCase();
 
     if (command == "ON") {
       setLed(true);

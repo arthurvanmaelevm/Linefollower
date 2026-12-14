@@ -19,6 +19,8 @@ De sketch en de afbeeldingen staan samen in deze map. De sketch staat niet in ee
 
 De sketch gebruikt de BLE-library uit de ESP32 Arduino Core; installeer geen aparte BLE-library. De ESP32-radio en de ingebouwde LED op GPIO 2 volstaan voor deze test. Op borden zonder ingebouwde LED kan een externe LED met serieweerstand (220-330 ohm) tussen GPIO 2 en GND worden aangesloten.
 
+De sketch gebruikt `String` voor BLE-waarden, zodat deze met ESP32 Arduino Core 2 en Core 3 compileert. Gebruik geen aparte `std::string`-conversie voor `setValue()` of `getValue()` in deze POC.
+
 ## Configuratie
 
 | Instelling | Waarde |
